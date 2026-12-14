@@ -1,4 +1,4 @@
-# Orb inference benchmarking
+# Orb benchmarking
 
 GPU benchmarking and plotting for the inference options in the
 [orb-models README](https://github.com/orbital-materials/orb-models/blob/main/README.md)
@@ -72,7 +72,45 @@ combinations, missing optional dependencies, and out-of-memory errors visible
 rather than silently omitting them. Results are flushed after each case;
 `metadata.json` records software versions, GPU, input and invocation.
 
-## Measurements and plots
+## Molecular dynamics benchmark
+
+`benchmark_md.py` runs a single ASE NVE velocity-Verlet trajectory. By default
+it uses a 3×4×4 cubic Cu supercell (**192 atoms**), a 1 fs timestep, initial
+300 K Maxwell–Boltzmann velocities, 10 warmup steps and **1,000 measured
+steps**. The model is loaded once and reused throughout the trajectory:
+
+```bash
+python benchmark_md.py --output results/md-compiled
+python benchmark_md.py --compile off --output results/md-uncompiled
+
+# Supply your own system and choose any model in ORB_PRETRAINED_MODELS.
+python benchmark_md.py --input structure.xyz --model orbmol-v2 \
+  --charge 0 --spin 1 --steps 1000 --output results/md-orbmol
+```
+
+Use `--help` for precision, graph method, D3, timestep, temperature, seed and
+other options. Each invocation needs a fresh output directory. Initial forces
+and warmup steps are timed separately; warmup advances the trajectory, so the
+default run executes 1,010 steps in total. The seed and initial structure are
+the same across comparable runs, although trajectories may diverge due to
+numerical differences. The reported initial temperature is not maintained:
+this is NVE, not a thermostatted simulation. Direct-force models need not
+conserve energy. Check energy drift and choose a physically appropriate model,
+input and timestep before interpreting simulation results.
+
+`metadata.json` records the configuration and GPU; `blocks.csv` stores
+synchronized timing per block; `summary.json` reports startup, measured
+throughput, simulated ns/day, peak allocated GPU memory and energy change; and
+`md-performance.png` plots block latency and throughput. Block timings include
+ASE integration, graph construction, model evaluation and host transfers, but
+exclude file output between blocks, warmup and startup. They do not include
+trajectory writing, thermostatting or other production workflow overhead.
+Compilation can also recur if input shapes or guards change. The peak is the
+absolute PyTorch allocated memory during measured steps, excluding other CUDA
+allocations and startup/warmup peaks. The energy change is a diagnostic, not an
+accuracy or stability certification.
+
+## Inference measurements and plots
 
 All measurements are synchronized wall-clock time, not CUDA-event kernel
 time. `graph` constructs a batched graph from ASE inputs; `predict` runs on a
